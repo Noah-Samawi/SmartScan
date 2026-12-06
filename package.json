@@ -1,0 +1,27 @@
+{
+  "name": "smartscan-dms",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SmartScan DMS – Scannen, automatisch einordnen, als Ordner/ZIP exportieren",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "pnpm --filter @smartscan/desktop dev",
+    "dev:mobile": "pnpm --filter @smartscan/mobile dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "shared": "node scripts/sync-shared.mjs",
+    "db:start": "supabase start",
+    "db:reset": "supabase db reset",
+    "functions:serve": "pnpm shared && supabase functions serve --env-file .env",
+    "functions:deploy": "pnpm shared && supabase functions deploy process-document"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0",
+    "typescript": "^5.9.0"
+  }
+}

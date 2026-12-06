@@ -1,0 +1,33 @@
+{
+  "name": "@smartscan/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SmartScan DMS für iOS und Android (Capacitor)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "android": "vite build && cap sync android && cap open android",
+    "ios": "vite build && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
+    "@capgo/capacitor-document-scanner": "^9.0.1",
+    "@smartscan/api": "workspace:*",
+    "@smartscan/core": "workspace:*",
+    "@smartscan/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0"
+  }
+}

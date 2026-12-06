@@ -1,0 +1,68 @@
+# SmartScan DMS
+
+Briefe scannen, automatisch erkennen und in Ordner sortieren, per Klick als echte Ordnerstruktur oder ZIP auf den PC holen.
+Eine React-Oberfläche für Windows, macOS, Linux (Electron) sowie iOS und Android (Capacitor). Backend: Supabase.
+
+## Schnellstart
+
+```bash
+node scripts/setup.mjs   # einmalig: .env anlegen, Pakete installieren, Tests
+pnpm dev                 # Desktop-App starten
+```
+
+Anleitung für den Mac: [docs/ANLEITUNG-MAC.md](docs/ANLEITUNG-MAC.md).
+
+Voraussetzungen: Node 22+, pnpm (wird per corepack aktiviert). Für die Handy-Apps zusätzlich Android Studio bzw. Xcode.
+Für die lokale Datenbank optional Docker (`pnpm db:start`), sonst ein Supabase-Projekt in der Cloud.
+
+## Kern-Workflow
+
+1. **Scannen** – WLAN-Scanner/MFP über eSCL (HP, Brother, Canon, Epson, Kyocera …), Windows über WIA, Linux über SANE,
+   Scan-to-Folder (überwachter Ordner), Handykamera mit Kantenerkennung, oder Datei-Import (PDF/JPG).
+2. **Erkennen** – Edge Function `process-document` schickt die Seiten an eine Cloud-Vision-KI und liest
+   Volltext, Absender, Betreff, Dokumenttyp, Datum, Fälligkeit, Betrag, IBAN und Aktenzeichen.
+3. **Einordnen** – Regeln (z. B. „Mahnung“ schlägt „Rechnung“), KI-Kategorie und Embedding-Ähnlichkeit (pgvector).
+   Ordner nach Muster der Kategorie, z. B. `Bank/Sparkasse`, `Gesundheit/AOK`. Ähnliche Briefe landen immer wieder im selben Ordner.
+   - Sicherheit ≥ 0,85 → automatisch abgelegt (`filed`)
+   - 0,70 bis 0,85 → Vorschlag, kurz bestätigen („Zu prüfen“)
+   - darunter → bleibt im Eingang
+   Die Schwellen stehen in `.env` (`AUTO_FILE_THRESHOLD`, `REVIEW_THRESHOLD`).
+4. **Aufräumen** – Ordner und Dateien umbenennen, Dokumente verschieben. Jede Korrektur verbessert die Zuordnung.
+5. **Herunterladen** – pro Ordner oder alles: „Als Ordner“ / „Als ZIP“. Optional spiegelt die Desktop-App das Archiv
+   automatisch in einen PC-Ordner (Einstellungen).
+
+## Aufbau
+
+| Pfad | Inhalt |
+| --- | --- |
+| `packages/core` | Reine TypeScript-Logik: eSCL-Client, Regeln, Ordner-/Dateinamen, Exportplan, PDF aus Bildern. Mit Tests. |
+| `packages/api` | Supabase-Zugriff: Upload, Listen, Verschieben, Umbenennen, Export-Links, Realtime. |
+| `packages/ui` | React-Oberfläche (Dokumente, Zu prüfen, Ordner, Scannen, Absender, Ausgaben, Einstellungen). |
+| `apps/desktop` | Electron: Scanner-Suche und Scan, Export als Ordner/ZIP, PC-Ordner-Spiegel, Scan-to-Folder, Drucken. |
+| `apps/mobile` | Capacitor: Dokumentenscanner (VisionKit / ML Kit). |
+| `supabase/migrations` | Datenbankschema (pgvector, RLS, Realtime, Storage) und Workflow-Funktionen. |
+| `supabase/functions` | Edge Function `process-document` (KI-Erkennung und Ablage). |
+
+`packages/core/src/classify/rules.ts` und `folders/path.ts` werden mit `pnpm shared` nach `supabase/functions/_shared/`
+kopiert, damit App und Edge Function dieselben Regeln nutzen. Nach Änderungen dort `pnpm shared` ausführen.
+
+## Befehle
+
+| Befehl | Zweck |
+| --- | --- |
+| `pnpm dev` | Desktop-App mit Hot Reload |
+| `pnpm dev:mobile` | Oberfläche im Browser (ohne Kamera) |
+| `pnpm --filter @smartscan/mobile android` / `ios` | Handy-App bauen und in Android Studio/Xcode öffnen (vorher einmal `npx cap add android` bzw. `ios` im Ordner `apps/mobile`) |
+| `pnpm test` | Unit-Tests |
+| `pnpm typecheck` | Typprüfung aller Pakete |
+| `pnpm build` | Alles bauen |
+| `pnpm --filter @smartscan/desktop dist` | Installer (exe/dmg/AppImage) |
+| `pnpm db:start` / `pnpm db:reset` | Lokales Supabase (Docker) |
+| `pnpm functions:serve` / `functions:deploy` | Edge Function lokal / deployen |
+
+## Noch offen
+
+- Scanner-Suche auf dem Handy (mDNS-Plugin); bis dahin scannt das Handy per Kamera.
+- ICA (macOS) und TWAIN; der Mac scannt bis dahin über eSCL (WLAN) oder SANE.
+- Face ID / Touch ID auf dem Handy (die PIN-Sperre ist schon da).
+- Lokales OCR als Fallback ohne Cloud, Offline-Datenbank (PowerSync), ZIP mit Passwort.

@@ -1,0 +1,27 @@
+# Minimal-Konfiguration für die Supabase CLI (`pnpm db:start`). Fehlende Werte ergänzt die CLI mit Standardwerten.
+project_id = "smartscan-dms"
+
+[api]
+port = 54321
+schemas = ["public", "graphql_public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+port = 54323
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["smartscan://auth"]
+
+[auth.email]
+enable_confirmations = false
+
+[storage]
+file_size_limit = "50MiB"
+
+[functions.process-document]
+verify_jwt = true

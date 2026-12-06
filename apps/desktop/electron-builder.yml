@@ -1,0 +1,14 @@
+appId: de.smartscan.dms
+productName: SmartScan DMS
+directories:
+  output: release
+files:
+  - out/**
+mac:
+  target: dmg
+  category: public.app-category.productivity
+win:
+  target: nsis
+linux:
+  target: [AppImage, deb]
+  category: Office

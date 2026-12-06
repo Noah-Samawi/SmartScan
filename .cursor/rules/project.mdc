@@ -1,0 +1,6 @@
+---
+description: Projektregeln SmartScan DMS
+alwaysApply: true
+---
+Siehe CLAUDE.md im Repository-Stamm. Kurz: Deutsch, nur TypeScript, pnpm, Logik in packages/core mit Tests,
+DB-Änderungen nur als neue Migration, Schwellen aus der Konfiguration, vor Abschluss `pnpm test && pnpm typecheck && pnpm build`.
