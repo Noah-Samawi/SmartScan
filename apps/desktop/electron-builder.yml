@@ -2,11 +2,17 @@ appId: de.smartscan.dms
 productName: SmartScan DMS
 directories:
   output: release
+icon: ../mobile/public/icon-512.png
 files:
   - out/**
 mac:
   target: dmg
   category: public.app-category.productivity
+  extendInfo:
+    # Ohne diese Einträge kann macOS die Scanner-Suche im WLAN blockieren
+    NSLocalNetworkUsageDescription: SmartScan DMS sucht im WLAN nach deinem Drucker und Scanner.
+    NSBonjourServices:
+      - _uscan._tcp
 win:
   target: nsis
 linux:

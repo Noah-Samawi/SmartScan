@@ -17,3 +17,7 @@ apps/mobile/android/
 apps/mobile/ios/
 supabase/.temp/
 supabase/.branches/
+
+# Von scripts/copy-ocr.mjs erzeugt
+apps/mobile/public/ocr/
+apps/desktop/src/renderer/public/ocr/

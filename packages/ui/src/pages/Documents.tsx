@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { deleteDocument, moveDocument, reprocessDocument, renameDocument, searchDocuments, signedUrl } from '@smartscan/api';
+import { moveDocument, searchDocuments } from '@smartscan/api';
 import type { DocumentRow } from '@smartscan/core';
 import { useApp } from '../context';
 import { formatDate, formatMoney } from '../state';
+import { DocumentSheet } from '../components/DocumentSheet';
+import { Icon } from '../components/Icon';
 
 const STATUS: Record<DocumentRow['status'], string> = {
-  inbox: 'Eingang', processing: 'Wird erkannt', review: 'Zu prüfen', filed: '', error: 'Fehler',
+  inbox: 'Eingang', processing: 'Wird gelesen', review: 'Prüfen', filed: '', error: 'Nicht gelesen',
 };
 
-export function DocumentsPage({ filter }: { filter?: 'review' }) {
-  const { db, platform, archive, notify } = useApp();
+export function DocumentsPage({ filter, folderId, onBack }: { filter?: 'review'; folderId?: string; onBack?: () => void }) {
+  const { db, archive, notify } = useApp();
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<Set<string> | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const folderPath = useMemo(() => new Map(archive.folders.map((f) => [f.id, f.path])), [archive.folders]);
+  const senders = useMemo(() => new Map(archive.correspondents.map((c) => [c.id, c.name])), [archive.correspondents]);
+  const folder = folderId ? folderPath.get(folderId) : undefined;
 
   useEffect(() => {
     if (query.trim().length < 2) return setHits(null);
@@ -22,83 +27,60 @@ export function DocumentsPage({ filter }: { filter?: 'review' }) {
     return () => clearTimeout(t);
   }, [db, query]);
 
-  const q = query.toLowerCase();
+  const q = query.trim().toLowerCase();
   const docs = archive.documents
     .filter((d) => (filter === 'review' ? d.status === 'review' || d.status === 'inbox' || d.status === 'error' : true))
-    .filter((d) => !hits || hits.has(d.id) || (d.title ?? '').toLowerCase().includes(q));
-
-  async function act(fn: () => Promise<unknown>, ok?: string) {
-    try {
-      await fn();
-      if (ok) notify(ok);
-      await archive.reload();
-    } catch (e) {
-      notify(`Fehler: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
+    .filter((d) => {
+      if (!folderId) return true;
+      const p = d.folder_id ? folderPath.get(d.folder_id) : undefined;
+      return p !== undefined && folder !== undefined && (p === folder || p.startsWith(`${folder}/`));
+    })
+    .filter((d) => {
+      if (q.length < 2) return true;
+      const own = [d.title, d.file_name, d.reference_no, d.doc_type, d.folder_id && folderPath.get(d.folder_id), d.correspondent_id && senders.get(d.correspondent_id)];
+      return hits?.has(d.id) || own.some((s) => s && s.toLowerCase().includes(q));
+    });
+  const open = archive.documents.find((d) => d.id === openId);
 
   return (
     <>
-      <h1>{filter === 'review' ? 'Zu prüfen' : 'Dokumente'}</h1>
-      <div className="toolbar">
-        <input type="search" placeholder="Suchen (Volltext, Absender, Betreff) …" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="heading">
+        {onBack && <button className="icon" aria-label="Zurück zu den Ordnern" onClick={onBack}><Icon name="back" /></button>}
+        <h1>{folder ?? (filter === 'review' ? 'Prüfen' : 'Dokumente')}</h1>
       </div>
-      {docs.length === 0 && <div className="meta">Keine Dokumente.</div>}
+      <input className="search" type="search" aria-label="Dokumente suchen" placeholder="Suchen: Text, Absender, Betreff …" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {docs.length === 0 && !archive.loading && (
+        <div className="empty">
+          {q ? `Nichts gefunden für „${query}“.` : filter === 'review' ? 'Alles erledigt. Hier erscheinen Dokumente, bei denen der Ordner unklar ist.'
+            : folderId ? 'In diesem Ordner liegt noch nichts.' : 'Noch keine Dokumente. Tippe auf „Scannen“, um das erste aufzunehmen.'}
+        </div>
+      )}
       <div className="list">
         {docs.map((d) => (
           <div key={d.id} className="card doc">
-            <div className="thumb">PDF</div>
-            <div>
-              <div className="title">
-                {d.title ?? 'Dokument'}
+            <button className="doc-main" onClick={() => setOpenId(d.id)}>
+              <span className="thumb"><Icon name="docs" /></span>
+              <span className="doc-text">
+                <span className="title">{d.title ?? 'Dokument'}</span>
+                <span className="meta">
+                  {d.folder_id ? folderPath.get(d.folder_id) : 'Eingang'} · {formatDate(d.doc_date ?? d.scanned_at)}
+                  {d.amount !== null && ` · ${formatMoney(d.amount, d.currency ?? 'EUR')}`}
+                </span>
                 {STATUS[d.status] && <span className={`badge ${d.status}`}>{STATUS[d.status]}</span>}
-              </div>
-              <div className="meta">
-                {d.folder_id ? folderPath.get(d.folder_id) : 'Eingang'} · {formatDate(d.doc_date ?? d.scanned_at)}
-                {d.amount !== null && ` · ${formatMoney(d.amount, d.currency ?? 'EUR')}`}
-                {d.due_date && ` · fällig ${formatDate(d.due_date)}`}
-              </div>
-              {d.file_name && <div className="meta">{d.file_name}</div>}
-            </div>
-            <div className="actions">
-              {d.status === 'review' && d.folder_id && (
-                <button className="primary" onClick={() => void act(() => moveDocument(db, d.id, d.folder_id!), 'Bestätigt')}>
-                  Bestätigen
-                </button>
-              )}
-              {d.file_path && (
-                <button onClick={() => void signedUrl(db, d.file_path!).then((u) => platform.openUrl(u))}>Öffnen</button>
-              )}
-              {d.file_path && platform.printPdf && (
-                <button onClick={() => void signedUrl(db, d.file_path!).then((u) => platform.printPdf!(u))}>Drucken</button>
-              )}
-              <select
-                value=""
-                onChange={(e) => e.target.value && void act(() => moveDocument(db, d.id, e.target.value), 'Verschoben')}
-              >
-                <option value="">Verschieben …</option>
-                {archive.folders.map((f) => (
-                  <option key={f.id} value={f.id}>{f.path}</option>
-                ))}
-              </select>
-              <button
-                onClick={() => {
-                  const name = prompt('Neuer Dateiname', d.file_name ?? d.title ?? '');
-                  if (name) void act(() => renameDocument(db, d.id, name), 'Umbenannt');
-                }}
-              >
-                Umbenennen
+              </span>
+              <Icon name="next" size={18} />
+            </button>
+            {d.status === 'review' && d.folder_id && (
+              <button className="primary confirm"
+                onClick={() => void moveDocument(db, d.id, d.folder_id!).then(() => { notify('Abgelegt'); return archive.reload(); })
+                  .catch((e: Error) => notify(`Fehler: ${e.message}`))}>
+                Ordner bestätigen
               </button>
-              {(d.status === 'error' || d.status === 'inbox') && (
-                <button onClick={() => void act(() => reprocessDocument(db, d.id), 'Erkennung neu gestartet')}>Neu erkennen</button>
-              )}
-              <button className="danger" onClick={() => confirm('Dokument löschen?') && void act(() => deleteDocument(db, d.id), 'Gelöscht')}>
-                Löschen
-              </button>
-            </div>
+            )}
           </div>
         ))}
       </div>
+      {open && <DocumentSheet doc={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }

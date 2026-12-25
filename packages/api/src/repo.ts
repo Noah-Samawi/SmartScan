@@ -16,7 +16,7 @@ const BUCKET = 'documents';
 
 async function must<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
   const { data, error } = await p;
-  if (error) throw error instanceof Error ? error : new Error(JSON.stringify(error));
+  if (error) throw error instanceof Error ? error : new Error((error as { message?: string }).message ?? 'Unbekannter Datenbankfehler');
   return data as T;
 }
 
@@ -53,8 +53,8 @@ export interface UploadResult {
 }
 
 /**
- * Kern-Workflow Schritt 1: Seiten + PDF hochladen, Dokument anlegen und die KI-Erkennung starten.
- * Die Edge Function 'process-document' ordnet den Brief danach automatisch ein.
+ * Kern-Workflow Schritt 1: Seiten + PDF hochladen und Dokument anlegen.
+ * Danach recognizeDocument() aufrufen, das den Brief liest und einordnet.
  */
 export async function uploadScan(db: Db, input: UploadScanInput): Promise<UploadResult> {
   const pages = input.pages ?? [];
@@ -100,13 +100,55 @@ export async function uploadScan(db: Db, input: UploadScanInput): Promise<Upload
     );
   }
 
-  // Erkennung asynchron starten; Ergebnis kommt per Realtime zurück
-  void db.functions.invoke('process-document', { body: { document_id: documentId } });
   return { documentId, duplicate: false };
 }
 
-export const reprocessDocument = (db: Db, documentId: string) =>
-  db.functions.invoke('process-document', { body: { document_id: documentId } });
+/** Liest den Text auf dem Gerät (Tesseract), wenn die Cloud-KI nicht verfügbar ist. */
+export type LocalOcr = (source: { pages: Blob[]; pdf: Blob | null }) => Promise<string>;
+
+export interface RecognizeResult {
+  status: DocumentRow['status'];
+  folder: string | null;
+  /** 'unreadable' = kein Text gefunden */
+  reason?: string;
+}
+
+/** Kern-Workflow Schritt 2: Text lesen, benennen und in den Ordner legen. */
+export async function recognizeDocument(db: Db, documentId: string, ocr: LocalOcr): Promise<RecognizeResult> {
+  type Reply = RecognizeResult & { needs_ocr?: boolean };
+  const invoke = async (body: Record<string, unknown>) => {
+    const { data, error } = await db.functions.invoke<Reply>('process-document', { body });
+    if (error) throw error;
+    return data!;
+  };
+  const first = await invoke({ document_id: documentId });
+  if (!first.needs_ocr) return first;
+  try {
+    const { file_path } = await must<{ file_path: string }>(
+      db.from('document').select('file_path').eq('id', documentId).single(),
+    );
+    const rows = await must<{ image_path: string }[]>(
+      db.from('document_page').select('image_path').eq('document_id', documentId).order('page_no'),
+    );
+    const load = async (path: string) => {
+      const { data, error } = await db.storage.from(BUCKET).download(path);
+      if (error) throw error;
+      return data;
+    };
+    const pages = await Promise.all(rows.map((r) => load(r.image_path)));
+    const text = await ocr({ pages, pdf: pages.length === 0 ? await load(file_path) : null });
+    return await invoke({ document_id: documentId, ocr_text: text });
+  } catch (e) {
+    await db.from('document').update({ status: 'error', ocr_status: 'failed', extracted: { error: 'failed' } }).eq('id', documentId);
+    throw e;
+  }
+}
+
+/** Vorschaubild der ersten Seite; null bei importierten PDFs. */
+export async function previewUrl(db: Db, documentId: string): Promise<string | null> {
+  const { data } = await db.from('document_page').select('image_path').eq('document_id', documentId).order('page_no').limit(1);
+  return data?.[0] ? signedUrl(db, data[0].image_path as string) : null;
+}
 
 export async function moveDocument(db: Db, documentId: string, folderId: string) {
   await must(db.rpc('move_document', { p_document: documentId, p_folder: folderId }));

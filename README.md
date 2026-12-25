@@ -19,16 +19,19 @@ Für die lokale Datenbank optional Docker (`pnpm db:start`), sonst ein Supabase-
 
 1. **Scannen** – WLAN-Scanner/MFP über eSCL (HP, Brother, Canon, Epson, Kyocera …), Windows über WIA, Linux über SANE,
    Scan-to-Folder (überwachter Ordner), Handykamera mit Kantenerkennung, oder Datei-Import (PDF/JPG).
-2. **Erkennen** – Edge Function `process-document` schickt die Seiten an eine Cloud-Vision-KI und liest
+2. **Bearbeiten** – Blattrand wird automatisch gesucht; Ecken ziehen, drehen, Dokument-Filter, Seiten ergänzen.
+3. **Erkennen** – Edge Function `process-document` schickt die Seiten an eine Cloud-Vision-KI und liest
    Volltext, Absender, Betreff, Dokumenttyp, Datum, Fälligkeit, Betrag, IBAN und Aktenzeichen.
-3. **Einordnen** – Regeln (z. B. „Mahnung“ schlägt „Rechnung“), KI-Kategorie und Embedding-Ähnlichkeit (pgvector).
+   Ist OpenAI nicht verfügbar (kein Guthaben, Störung), liest die App den Text selbst auf dem Gerät (Tesseract) und die Regeln ordnen ein.
+4. **Einordnen** – Regeln (z. B. „Mahnung“ schlägt „Rechnung“), KI-Kategorie und Embedding-Ähnlichkeit (pgvector).
    Ordner nach Muster der Kategorie, z. B. `Bank/Sparkasse`, `Gesundheit/AOK`. Ähnliche Briefe landen immer wieder im selben Ordner.
    - Sicherheit ≥ 0,85 → automatisch abgelegt (`filed`)
    - 0,70 bis 0,85 → Vorschlag, kurz bestätigen („Zu prüfen“)
    - darunter → bleibt im Eingang
    Die Schwellen stehen in `.env` (`AUTO_FILE_THRESHOLD`, `REVIEW_THRESHOLD`).
-4. **Aufräumen** – Ordner und Dateien umbenennen, Dokumente verschieben. Jede Korrektur verbessert die Zuordnung.
-5. **Herunterladen** – pro Ordner oder alles: „Als Ordner“ / „Als ZIP“. Optional spiegelt die Desktop-App das Archiv
+   Gleicher Absender und gleiche Kategorie → gleicher Ordner wie beim letzten Mal, auch nach Umbenennen.
+5. **Aufräumen** – Ordner und Dateien umbenennen, Dokumente verschieben. Jede Korrektur verbessert die Zuordnung.
+6. **Herunterladen** – pro Ordner oder alles: „Als Ordner“ / „Als ZIP“. Optional spiegelt die Desktop-App das Archiv
    automatisch in einen PC-Ordner (Einstellungen).
 
 ## Aufbau
@@ -65,4 +68,6 @@ kopiert, damit App und Edge Function dieselben Regeln nutzen. Nach Änderungen d
 - Scanner-Suche auf dem Handy (mDNS-Plugin); bis dahin scannt das Handy per Kamera.
 - ICA (macOS) und TWAIN; der Mac scannt bis dahin über eSCL (WLAN) oder SANE.
 - Face ID / Touch ID auf dem Handy (die PIN-Sperre ist schon da).
-- Lokales OCR als Fallback ohne Cloud, Offline-Datenbank (PowerSync), ZIP mit Passwort.
+- Eigener E-Mail-Versand (SMTP) in Supabase: nötig, damit fremde Nutzer Bestätigungs- und Passwort-Mails bekommen.
+- Konto in der App löschen.
+- Offline-Datenbank (PowerSync), ZIP mit Passwort.
