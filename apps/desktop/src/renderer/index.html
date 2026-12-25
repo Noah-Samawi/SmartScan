@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https: http://127.0.0.1:* ws: wss:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' smartscan-assets:; worker-src 'self' blob:; connect-src 'self' data: blob: smartscan-assets: https: http://127.0.0.1:* ws: wss:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'" />
     <title>SmartScan DMS</title>
   </head>
   <body>

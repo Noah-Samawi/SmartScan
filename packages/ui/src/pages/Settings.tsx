@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { prepareExport, uploadScan } from '@smartscan/api';
 import { useApp } from '../context';
 import { hasPin, setPin } from '../components/AppLock';
+import { NewPassword } from '../components/Login';
 
 const MIRROR_KEY = 'smartscan.mirrorFolder';
 const WATCH_KEY = 'smartscan.watchFolder';
@@ -25,7 +26,7 @@ export function useMirror() {
 
 /** Scan-to-Folder: neue Dateien im überwachten Ordner automatisch übernehmen. */
 export function useWatchFolder() {
-  const { db, platform, notify } = useApp();
+  const { db, platform, notify, recognize } = useApp();
   useEffect(() => {
     const path = localStorage.getItem(WATCH_KEY);
     if (!path || !platform.watchFolder) return;
@@ -33,20 +34,37 @@ export function useWatchFolder() {
       const job = file.isPdf
         ? uploadScan(db, { pdf: file.bytes, sourceKind: 'folder_import' })
         : uploadScan(db, { pages: [file.bytes], sourceKind: 'folder_import' });
-      job.then(() => notify(`Importiert: ${file.name}`)).catch((e) => notify(`Import fehlgeschlagen: ${e.message}`));
+      job.then((res) => (res.duplicate ? notify(`Schon im Archiv: ${file.name}`) : recognize(res.documentId))).catch((e) => notify(`Import fehlgeschlagen: ${e.message}`));
     });
-  }, [db, platform, notify]);
+  }, [db, platform, notify, recognize]);
 }
 
 export function SettingsPage() {
-  const { db, platform, notify } = useApp();
+  const { db, platform, notify, ask } = useApp();
   const [mirror, setMirror] = useState(localStorage.getItem(MIRROR_KEY));
   const [watch, setWatch] = useState(localStorage.getItem(WATCH_KEY));
   const [pinOn, setPinOn] = useState(hasPin());
+  const [email, setEmail] = useState('');
+  const [changing, setChanging] = useState(false);
+  useEffect(() => {
+    void db.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? ''));
+  }, [db]);
+
+  if (changing) {
+    return <NewPassword db={db} onCancel={() => setChanging(false)} onDone={() => { setChanging(false); notify('Dein neues Passwort ist gespeichert.'); }} />;
+  }
 
   return (
     <>
       <h1>Einstellungen</h1>
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="title">Konto</div>
+        <div className="meta">{email}</div>
+        <div className="toolbar">
+          <button onClick={() => setChanging(true)}>Passwort ändern</button>
+          <button className="danger" onClick={() => void db.auth.signOut({ scope: 'local' })}>Abmelden</button>
+        </div>
+      </div>
       {platform.chooseMirrorFolder && (
         <div className="card" style={{ marginBottom: 12 }}>
           <div className="title">PC-Ordner automatisch synchronisieren</div>
@@ -98,9 +116,11 @@ export function SettingsPage() {
         <div className="toolbar" style={{ marginTop: 8 }}>
           <span>{pinOn ? 'PIN aktiv' : 'Aus'}</span>
           <button
-            onClick={() => {
-              const pin = prompt('Neue PIN (mind. 4 Ziffern)');
-              if (pin && pin.length >= 4) void setPin(pin).then(() => setPinOn(true));
+            onClick={async () => {
+              const pin = await ask('Neue PIN (mind. 4 Ziffern)', { secret: true });
+              if (!pin) return;
+              if (!/^\d{4,}$/.test(pin)) return notify('Die PIN braucht mindestens 4 Ziffern.');
+              void setPin(pin).then(() => setPinOn(true));
             }}
           >
             PIN festlegen
@@ -111,11 +131,8 @@ export function SettingsPage() {
       <div className="card">
         <div className="title">Automatische Erkennung</div>
         <div className="meta">
-          Absender, Betreff, Dokumenttyp, Datum, Betrag und IBAN werden per Cloud-KI erkannt. Ab 85 % Sicherheit legt die App
-          automatisch ab, zwischen 70 und 85 % fragt sie nach (Zu prüfen). Die Schwellen stehen in der Server-Konfiguration.
-        </div>
-        <div className="toolbar" style={{ marginTop: 8 }}>
-          <button className="danger" onClick={() => void db.auth.signOut()}>Abmelden</button>
+          Ist die Cloud-KI (OpenAI) verfügbar, liest sie Absender, Art, Datum und Betrag. Dafür wird das Dokument an OpenAI geschickt.
+          Ohne KI liest die App den Text auf diesem Gerät. Ist der Ordner unklar, fragt sie unter „Prüfen“ nach.
         </div>
       </div>
     </>

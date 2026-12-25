@@ -5,9 +5,9 @@
   "description": "SmartScan DMS Desktop (Windows, macOS, Linux)",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "dist": "electron-vite build && electron-builder",
+    "dev": "node ../../scripts/copy-ocr.mjs && electron-vite dev",
+    "build": "node ../../scripts/copy-ocr.mjs && electron-vite build",
+    "dist": "pnpm build && electron-builder",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

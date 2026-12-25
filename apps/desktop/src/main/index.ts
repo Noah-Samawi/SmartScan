@@ -1,9 +1,26 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { listScanners, scan } from './scanners';
 import { exportFolder, exportZip, mirror, watchFolder, type DownloadItem } from './files';
 
 let win: BrowserWindow | null = null;
+
+// Liefert die Texterkennung aus der App aus, weil Seiten unter file:// keine Dateien nachladen dürfen
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'smartscan-assets', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+]);
+function serveOcrAssets() {
+  protocol.handle('smartscan-assets', async (req) => {
+    const file = new URL(req.url).pathname.slice(1);
+    if (!/^[\w.-]+\.(?:js|gz)$/.test(file)) return new Response(null, { status: 404 });
+    const res = await net.fetch(pathToFileURL(join(__dirname, '../renderer/ocr', file)).href);
+    return new Response(res.body, {
+      status: res.status,
+      headers: { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream', 'Access-Control-Allow-Origin': '*' },
+    });
+  });
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -66,6 +83,7 @@ ipcMain.handle('print:pdf', async (_e, url: string) => {
 ipcMain.handle('open:url', (_e, url: string) => shell.openExternal(url));
 
 app.whenReady().then(() => {
+  serveOcrAssets();
   createWindow();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });

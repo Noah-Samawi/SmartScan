@@ -31,7 +31,7 @@ const platform: Platform = {
   openUrl: (url) => window.open(url, '_blank'),
 };
 
-const db = createDb(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const db = createDb(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, !native);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
